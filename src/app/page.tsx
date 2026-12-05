@@ -741,10 +741,12 @@ function getTodayDisplayDate() {
 
 function TransactionDateGate({
   date,
+  onCancel,
   onConfirm,
   title
 }: {
   date: string;
+  onCancel?: () => void;
   onConfirm: (date: string) => void;
   title: string;
 }) {
@@ -780,6 +782,7 @@ function TransactionDateGate({
             <Check />
             Gunakan Tanggal
           </Button>
+          {onCancel && <Button className="w-full" variant="outline" onClick={onCancel}>Batal</Button>}
         </CardContent>
       </Card>
     </div>
@@ -2967,6 +2970,7 @@ function SavingsInputView({
   const [category, setCategory] = useState<SavingsCategory | "">("");
   const [date, setDate] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit">("credit");
+  const [choosingDate, setChoosingDate] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [note, setNote] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
@@ -3021,11 +3025,12 @@ function SavingsInputView({
 
   return (
     <>
-      <TransactionDateGate
-        date={date}
-        onConfirm={setDate}
+      {choosingDate && <TransactionDateGate
+        date=""
+        onCancel={() => setChoosingDate(false)}
+        onConfirm={(chosen) => { setDate(chosen); setChoosingDate(false); }}
         title="Tanggal Input Tabungan"
-      />
+      />}
       <Card>
         <CardHeader className="border-b border-slate-100 bg-gradient-to-r from-yellow-50 to-white">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -3041,10 +3046,10 @@ function SavingsInputView({
             <div className="flex items-center gap-2">
               <Badge variant="secondary">
                 <CalendarDays className="mr-1 size-3" />
-                {date}
+                {date || "Belum dipilih"}
               </Badge>
-              <Button size="sm" variant="outline" onClick={() => setDate("")}>
-                Ganti Tanggal
+              <Button size="sm" variant="outline" onClick={() => setChoosingDate(true)}>
+                {date ? "Ganti Tanggal" : "Pilih Tanggal"}
               </Button>
             </div>
           </div>
@@ -3129,7 +3134,7 @@ function SavingsInputView({
                 Saldo saat ini {formatCurrency(currentBalance)} / setelah transaksi {formatCurrency(balanceAfterTransaction)}
               </p>
             </div>
-            <Button disabled={isSaving} onClick={saveSavings}>
+            <Button disabled={isSaving || !date} onClick={saveSavings}>
               {isSaving ? <RefreshCw className="animate-spin" /> : <WalletCards />}
               {isSaving ? "Menyimpan..." : "Simpan Tabungan"}
             </Button>
@@ -3176,7 +3181,7 @@ function SavingsBalanceView({
   }, [currentYear, rows]);
   const [selectedYear, setSelectedYear] = useState(() => availableYears[0] ?? currentYear);
   const [filterMonthIndex, setFilterMonthIndex] = useState<number | null>(null);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [categoryName, setCategoryName] = useState<string | null>(null);
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number | null>(null);
   const [pendingEdit, setPendingEdit] = useState<SavingsTransactionRow | null>(null);
   const [editCategory, setEditCategory] = useState<SavingsCategory | "">("");
@@ -3255,9 +3260,7 @@ function SavingsBalanceView({
   );
   const periodLabel = filterMonthIndex === null ? `Tahun ${selectedYear}` : `${monthOrder[filterMonthIndex]} ${selectedYear}`;
 
-  function toggleCategory(category: string) {
-    setExpandedCategories((current) => ({ ...current, [category]: !current[category] }));
-  }
+  const category = periodSummary.categories.find((item) => item.category === categoryName);
 
   function beginEditSavingsTransaction(transaction: SavingsTransactionRow) {
     setPendingEdit(transaction);
@@ -3343,9 +3346,10 @@ function SavingsBalanceView({
           <div>
             <CardTitle className="flex items-center gap-2">
               <WalletCards className="size-5 text-yellow-600" />
-              Saldo Tabungan
+              {category ? `Mutasi Tabungan: ${category.category}` : "Saldo Tabungan"}
             </CardTitle>
             <CardDescription>{periodLabel}</CardDescription>
+            {category && <Button size="sm" variant="outline" className="mt-2" onClick={() => setCategoryName(null)}>Kembali ke Saldo Tabungan</Button>}
           </div>
           <div className="grid w-full grid-cols-2 gap-3 sm:w-auto">
             <Select
@@ -3372,7 +3376,7 @@ function SavingsBalanceView({
             </Select>
           </div>
         </CardHeader>
-        <CardContent className="space-y-5 pt-6">
+        {!category && <CardContent className="space-y-5 pt-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryTile label="Saldo Awal Periode" value={formatCurrency(periodSummary.openingBalance)} />
             <SummaryTile label="Total Keluar / Debet" value={formatCurrency(periodSummary.debit)} />
@@ -3386,19 +3390,19 @@ function SavingsBalanceView({
             </p>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {periodSummary.categories.map((item) => (
-                <div
+                <button type="button" aria-label={`Lihat mutasi ${item.category}`} onClick={() => setCategoryName(item.category)}
                   key={item.category}
-                  className={`rounded-lg border p-3 ${
+                  className={`rounded-lg border p-3 text-left hover:border-yellow-500 focus-visible:ring-2 focus-visible:ring-yellow-500 ${
                     item.category === "Belum Dikategorikan"
                       ? "border-amber-300 bg-amber-50"
                       : "border-slate-200 bg-white"
                   }`}
                 >
-                  <p className="text-xs font-bold text-slate-500">{item.category}</p>
+                  <span className="flex items-center justify-between text-sm font-bold text-slate-700">{item.category}<Eye className="size-4" /></span>
                   <p className="mt-1 text-base font-black text-slate-950">
                     {formatCurrency(item.balance)}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -3457,42 +3461,8 @@ function SavingsBalanceView({
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
-
-      <section aria-labelledby="savings-category-title">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
-          <h2 id="savings-category-title" className="text-lg font-black text-slate-950">Detail per Kategori</h2>
-          <span className="text-sm font-medium text-slate-500">{periodLabel}</span>
-        </div>
-        {periodSummary.categories.map((category, categoryIndex) => {
-          const expanded = expandedCategories[category.category] ?? false;
-          const panelId = `savings-category-panel-${categoryIndex}`;
-          const headingId = `savings-category-heading-${categoryIndex}`;
-          return (
-            <div key={category.category} className="border-b border-slate-200">
-              <h3>
-                <button
-                  id={headingId}
-                  aria-controls={panelId}
-                  aria-expanded={expanded}
-                  className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:bg-yellow-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500"
-                  onClick={() => toggleCategory(category.category)}
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <ChevronDown aria-hidden="true" className={`size-5 shrink-0 text-yellow-700 transition-transform ${expanded ? "rotate-180" : ""}`} />
-                    <span className="min-w-0">
-                      <span className="block break-words font-bold text-slate-950">{category.category}</span>
-                      <span className="mt-1 block text-xs text-slate-500">{formatNumber(category.transactions.length)} transaksi</span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-xs font-medium text-slate-500">Saldo</span>
-                    <span className={`mt-1 block text-sm font-black tabular-nums sm:text-base ${category.balance < 0 ? "text-rose-700" : "text-slate-950"}`}>{formatCurrency(category.balance)}</span>
-                  </span>
-                </button>
-              </h3>
-              <div id={panelId} role="region" aria-labelledby={headingId} hidden={!expanded} className="space-y-4 pb-5">
+        </CardContent>}
+        {category && <CardContent className="space-y-4 pt-4">
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-slate-100 py-4 text-sm sm:grid-cols-4">
                   <div><dt className="text-xs text-slate-500">Saldo Awal</dt><dd className="mt-1 font-bold tabular-nums">{formatCurrency(category.openingBalance)}</dd></div>
                   <div><dt className="text-xs text-slate-500">Masuk / Kredit</dt><dd className="mt-1 font-bold tabular-nums text-emerald-700">{formatCurrency(category.credit)}</dd></div>
@@ -3539,11 +3509,8 @@ function SavingsBalanceView({
                     </TableRow>
                   </TableBody>
                 </Table>
-              </div>
-            </div>
-          );
-        })}
-      </section>
+        </CardContent>}
+      </Card>
 
       {selectedMonth ? (
         <DetailDrawer
@@ -3557,73 +3524,32 @@ function SavingsBalanceView({
             <SummaryTile label="Saldo Akhir Bulan" value={formatCurrency(selectedMonth.balance)} strong />
           </div>
 
-          <Table compact>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tanggal</TableHead>
-                <TableHead>Uraian</TableHead>
-                <TableHead>Kategori</TableHead>
-                <TableHead>Jenis</TableHead>
-                <TableHead className="text-right">Debet</TableHead>
-                <TableHead className="text-right">Kredit</TableHead>
-                <TableHead className="w-28 text-center">Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {selectedMonth.transactions.map((transaction) => (
-                <TableRow key={transaction.id}>
-                  <TableCell className="whitespace-nowrap">{transaction.date}</TableCell>
-                  <TableCell className="min-w-[180px] font-medium">
-                    {transaction.note}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <Badge
-                      variant={
-                        transaction.category === "Belum Dikategorikan"
-                          ? "warning"
-                          : "outline"
-                      }
-                    >
-                      {transaction.category}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={transaction.direction === "credit" ? "success" : "danger"}>
-                      {transaction.direction === "credit" ? "Kredit" : "Debet"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right font-semibold text-rose-700">
-                    {transaction.direction === "debit" ? formatNumber(transaction.amount) : "-"}
-                  </TableCell>
-                  <TableCell className="text-right font-semibold text-emerald-700">
-                    {transaction.direction === "credit" ? formatNumber(transaction.amount) : "-"}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    <div className="flex justify-center gap-2">
-                      <Button
-                        aria-label={`Edit kategori transaksi ${transaction.note}`}
-                        size="sm"
-                        variant="outline"
-                        onClick={() => beginEditSavingsTransaction(transaction)}
-                      >
-                        <Pencil />
-                        Edit
-                      </Button>
-                      <Button
-                        aria-label={`Hapus transaksi ${transaction.note}`}
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => setPendingDelete(transaction)}
-                      >
-                        <Trash2 />
-                        Hapus
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ul aria-label="Transaksi tabungan bulan terpilih" className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {selectedMonth.transactions.map((transaction) => (
+              <li key={transaction.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                <div className="min-w-0">
+                  <p className="break-words font-semibold text-slate-950">{transaction.note}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                    <span>{transaction.date}</span>
+                    <Badge variant={transaction.category === "Belum Dikategorikan" ? "warning" : "outline"}>{transaction.category}</Badge>
+                  </div>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 sm:flex-col sm:items-end sm:gap-0">
+                  <span className="text-xs text-slate-600">{transaction.direction === "credit" ? "Kredit" : "Debet"}</span>
+                  <strong className={transaction.direction === "credit" ? "tabular-nums text-emerald-700" : "tabular-nums text-rose-700"}>{formatCurrency(transaction.amount)}</strong>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button aria-label={`Edit kategori transaksi ${transaction.note}`} title="Edit kategori" size="sm" variant="outline" onClick={() => beginEditSavingsTransaction(transaction)}>
+                    <Pencil /> Edit
+                  </Button>
+                  <Button aria-label={`Hapus transaksi ${transaction.note}`} title="Hapus transaksi" size="sm" variant="destructive" onClick={() => setPendingDelete(transaction)}>
+                    <Trash2 /> Hapus
+                  </Button>
+                </div>
+              </li>
+            ))}
+            {!selectedMonth.transactions.length && <li className="p-4 text-sm text-slate-600">Tidak ada transaksi bulan ini.</li>}
+          </ul>
         </DetailDrawer>
       ) : null}
 
